@@ -68,6 +68,7 @@ footer { margin-top: auto; padding-top: 8px; display: grid; gap: 8px; text-align
 .primary:disabled { color: var(--muted); background: #f1e9dc; cursor: default; }
 .secondary { background: transparent; color: var(--ink); }
 .secondary:hover { background: #f0e7da; }
+.ad-link { display: grid; place-items: center; border: 1px solid var(--line); text-decoration: none; }
 .offer-note { font-size: 12px; color: var(--muted); }
 .heading { text-align: center; padding-top: clamp(24px, 6vh, 56px); }
 h2 { font-size: clamp(23px, 6vw, 31px); line-height: 1.2; letter-spacing: -.055em; }

@@ -46,6 +46,45 @@ let stunnedUntil;
 let combo;
 let score;
 let couponCode;
+let gameRunId;
+let shareCode;
+const onWeb = location.protocol === 'https:' || location.protocol === 'http:';
+const newId = () => globalThis.crypto?.randomUUID?.();
+const visitId = onWeb ? newId() : undefined;
+const trackingParams = new URLSearchParams(location.search);
+const incomingShare = trackingParams.get('ref');
+let visitorId = visitId;
+
+if (visitId) {
+  try {
+    visitorId = localStorage.getItem('bbang-visitor-id') || visitId;
+    localStorage.setItem('bbang-visitor-id', visitorId);
+  } catch {
+    // If storage is unavailable, this page visit can still be counted.
+  }
+}
+
+function track(event, details = {}) {
+  if (!visitId) return;
+  fetch('/api/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    keepalive: true,
+    body: JSON.stringify({ event, visitorId, visitId, ...details }),
+  }).catch(() => {});
+}
+
+track('visit', { referredBy: incomingShare });
+
+if (visitId) {
+  fetch('/api/track').then((response) => response.json()).then(({ adUrl }) => {
+    if (!adUrl) return;
+    const ad = byId('campaign-ad');
+    ad.href = adUrl;
+    ad.hidden = false;
+    ad.addEventListener('click', () => track('ad_click', { gameRunId, adId: 'bakery-campaign' }));
+  }).catch(() => {});
+}
 
 function show(next) {
   screen = next;
@@ -192,6 +231,8 @@ function finishDrop(elapsed) {
 }
 
 function showResult() {
+  gameRunId = newId();
+  shareCode = undefined;
   byId('record').textContent = score;
   byId('result-bread').src = selectedBread.image;
   byId('result-title').textContent = `${selectedBread.name} 기록`;
@@ -203,6 +244,7 @@ function showResult() {
     return row;
   }));
   show('result');
+  track('game_complete', { gameRunId, bread: selectedBread.id, score, caught });
 }
 
 document.querySelectorAll('[name="bread"]').forEach((input) => {
@@ -244,9 +286,13 @@ if (sharedRecord) {
 }
 
 function shareUrl() {
-  const url = new URL(location.href);
+  const url = new URL(location.pathname, location.origin);
   url.searchParams.set('r', `${selectedBread.id}:${score}`);
-  url.hash = '';
+  if (!shareCode && visitId) {
+    shareCode = newId();
+    track('share_link_created', { gameRunId, shareCode });
+  }
+  if (shareCode) url.searchParams.set('ref', shareCode);
   return url.href;
 }
 
@@ -263,7 +309,10 @@ byId('open-share').addEventListener('click', () => {
 byId('native-share').addEventListener('click', async () => {
   if (location.protocol === 'file:') return;
   try {
-    await navigator.share({ text: byId('share-message').textContent, url: shareUrl() });
+    const url = shareUrl();
+    const details = { gameRunId, shareCode };
+    await navigator.share({ text: byId('share-message').textContent, url });
+    track('share_action', { ...details, method: 'native' });
   } catch (error) {
     if (error.name !== 'AbortError') byId('share-status').textContent = '공유 메뉴를 열 수 없어요. 링크 복사를 이용해 주세요.';
   }
@@ -271,13 +320,16 @@ byId('native-share').addEventListener('click', async () => {
 
 byId('copy-link').addEventListener('click', async () => {
   if (location.protocol === 'file:') return;
+  const url = shareUrl();
+  const details = { gameRunId, shareCode };
   try {
-    await navigator.clipboard.writeText(shareUrl());
+    await navigator.clipboard.writeText(url);
+    track('share_action', { ...details, method: 'clipboard' });
     byId('share-status').textContent = '게임 링크를 복사했어요!';
   } catch {
     byId('manual-copy').hidden = false;
     const field = byId('share-link');
-    field.value = shareUrl();
+    field.value = url;
     field.focus();
     field.select();
     byId('share-status').textContent = '선택된 링크를 복사해 주세요.';
